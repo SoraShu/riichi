@@ -1,0 +1,31 @@
+const scope = self.registration.scope;
+const cacheName = 'riichi-score-__BUILD_ID__-' + scope;
+const entry = new URL('./index.html', scope).href;
+const assets = __ASSETS__.map(path => new URL(path, scope).href);
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(assets.map(url => new Request(url, {cache:'reload'})));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    const stale = names.filter(name => name !== cacheName && name.endsWith('-' + scope)
+      && (name.startsWith('riichi-score-') || name.startsWith('riichi-wasm-probe-')));
+    await Promise.all(stale.map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', event => {
+  const {request} = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const page = request.mode === 'navigate' && [entry,scope].includes(url.origin + url.pathname);
+  if (!page && !assets.includes(url.href)) return;
+  event.respondWith(caches.open(cacheName).then(async cache =>
+    (await cache.match(page ? entry : request)) || fetch(request)
+  ));
+});

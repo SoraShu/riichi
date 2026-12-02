@@ -1,0 +1,19 @@
+.PHONY: build test serve
+
+PORT ?= 8000
+
+build: .build/font-tools.ready
+	sh scripts/build-wasm.sh
+	.build/venv/bin/python scripts/build-site.py
+
+.build/font-tools.ready: scripts/font-requirements.txt
+	python3 -m venv .build/venv
+	.build/venv/bin/python -m pip install --disable-pip-version-check -r $<
+	touch $@
+
+test: build
+	cargo test --manifest-path engine/Cargo.toml --locked --target-dir .build/target
+	node tests/score.test.mjs
+
+serve: build
+	python3 -m http.server $(PORT) --bind 127.0.0.1 --directory dist

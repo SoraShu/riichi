@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15543f"><title>雀算 · 立直麻将算点器</title>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="top"><div class="wrap bar"><a class="brand" href="./"><img src="./assets/mark.svg" alt="">雀算</a><span class="divider"></span><span class="brand-desc">立直麻将工具</span><div class="bar-right"><span id="offline" role="status">正在加载</span><button id="help-open" class="plain"><i data-icon="book"></i>输入指南</button></div></div></header>
+<main class="wrap">
+  <div class="intro"><div><h1>立直麻将算点器</h1><p>按雀魂段位场规则计算和牌点数</p></div><div class="seg mode" aria-label="对局人数"><button data-mode="4">四人麻将</button><button data-mode="3">三人麻将</button></div></div>
+  <div class="layout">
+    <div class="left">
+      <section class="felt" aria-labelledby="tray-title">
+        <div class="felt-head"><h2 id="tray-title"><i data-icon="layers"></i>手牌预览</h2><span id="tray-count"></span></div>
+        <div id="rack"></div>
+        <div class="felt-foot"><span id="tray-state"></span><span class="felt-tools"><a class="score-link" href="#result-panel">查看结果</a><button id="load-example" class="felt-action"><i data-icon="refresh"></i>载入示例</button></span></div>
+      </section>
+      <section class="card editor">
+        <div class="card-head"><h2><i data-icon="grid"></i>手牌编辑</h2><button id="clear" class="plain muted"><i data-icon="trash"></i>清空</button></div>
+        <div class="tabs"><button data-tab="pick" aria-pressed="true"><i data-icon="tiles"></i>中文点牌</button><button data-tab="text" aria-pressed="false"><i data-icon="code"></i>MPSZ 牌串</button></div>
+        <div id="picker">
+          <div class="target-line"><label for="target">录入位置</label><select id="target"><option value="hand">手牌</option><option value="win">和牌张</option><option value="meld">明面子（吃／碰／杠）</option><option value="closedKan">暗杠</option><option value="dora">宝牌指示牌</option><option value="ura">里宝指示牌</option></select><button class="plain muted" id="undo"><i data-icon="undo"></i>撤销</button></div>
+          <div id="draft" hidden></div><div id="palette" class="palette" aria-label="中文牌面选择"></div><p class="input-note" id="pick-hint">点牌加入手牌，点预览中的牌可移除。</p>
+        </div>
+        <div id="text-editor" hidden>
+          <label for="hand-input">手牌牌串</label><textarea id="hand-input" rows="2" placeholder="如 123m22406p23478s"></textarea>
+          <label for="win-input">和牌张</label><input id="win-input" class="short" placeholder="如 9s" maxlength="6">
+          <p class="input-note">可填和牌前的散牌或含和牌张的完整手牌。吃碰明杠用 ( )，暗杠用 [ ]。赤五用 0。</p>
+        </div>
+        <p id="edit-error" class="alert" role="status" hidden></p>
+      </section>
+      <section class="card conditions">
+        <div class="card-head"><h2><i data-icon="sliders"></i>和牌条件</h2></div>
+        <div class="fields condition-grid">
+          <div class="dial" id="method-field"><label for="method">和牌方式</label><input id="method" type="range"></div>
+          <div class="dial" id="riichi-field"><label for="riichi">立直</label><input id="riichi" type="range"></div>
+          <div class="dial" id="seat-field"><label for="seat">自风</label><input id="seat" type="range"></div>
+          <div class="dial" id="round-field"><label for="round">场风</label><input id="round" type="range"></div>
+          <div class="dial" id="from-field"><label for="from">放铳家</label><input id="from" type="range"></div>
+          <div class="dial" id="pao-field" hidden><label for="pao">包牌责任家</label><input id="pao" type="range"></div>
+          <fieldset class="switches"><legend>特殊和牌</legend><div class="switch-list">
+            <label><input id="ippatsu" type="checkbox" role="switch"><span>一发</span></label>
+            <label><input data-special="last" type="checkbox" role="switch"><span id="last-name">河底捞鱼</span></label>
+            <label><input data-special="rinshan" type="checkbox" role="switch"><span>岭上开花</span></label>
+            <label><input data-special="chankan" type="checkbox" role="switch"><span>抢杠</span></label>
+            <label><input data-special="tenhou" type="checkbox" role="switch"><span>天和</span></label>
+            <label><input data-special="chiihou" type="checkbox" role="switch"><span>地和</span></label>
+          </div></fieldset>
+        </div>
+        <div class="subsection"><h3>宝牌与场棒</h3>
+          <div class="fields indicator-fields">
+            <div class="indicator"><label for="dora">宝牌指示牌</label><div class="indicator-input"><input id="dora" class="mono" placeholder="如 2m"><button id="dora-pick" type="button" aria-label="点选宝牌指示牌" aria-controls="indicator-picker" aria-expanded="false">点牌</button></div><div id="dora-tiles" class="draft-tiles"></div></div>
+            <div class="indicator"><label for="ura">里宝指示牌</label><div class="indicator-input"><input id="ura" class="mono" placeholder="立直时可填"><button id="ura-pick" type="button" aria-label="点选里宝指示牌" aria-controls="indicator-picker" aria-expanded="false">点牌</button></div><div id="ura-tiles" class="draft-tiles"></div></div>
+            <div id="indicator-picker" hidden>
+              <div class="indicator-head"><strong id="indicator-title"></strong><button id="indicator-close" class="plain muted">收起</button></div>
+              <div id="indicator-palette" class="palette" role="group" aria-labelledby="indicator-title"></div><p id="indicator-note" class="input-note" role="status"></p>
+            </div>
+          </div>
+          <div class="fields counters">
+            <div class="counter" id="honba-field"><span id="honba-label">本场数</span><div class="stepper" data-count="honba"></div></div>
+            <div class="counter" id="sticks-field"><span id="sticks-label">供托立直棒</span><div class="stepper" data-count="sticks"></div></div>
+            <div class="counter" id="nuki-field" hidden><span id="nuki-label">拔北数</span><div class="stepper" data-count="nuki"></div></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <aside id="result-panel" class="card scoring" aria-label="计分结果">
+      <div class="card-head"><h2><i data-icon="calculator"></i>计分结果</h2><span class="auto">自动计算</span></div>
+      <div id="score" aria-live="polite"></div>
+    </aside>
+  </div>
+</main>
+<dialog id="guide"><div class="card-head"><h2>输入指南</h2><button id="help-close" class="plain">关闭</button></div>
+  <h3>中文点牌</h3><p>从“录入位置”选择手牌、和牌张、副露或指示牌，再点下方牌面。明面子和暗杠需逐张点入，选好后确认。预览中的牌和面子可点击移除。“宝牌与场棒”也可以直接点选表宝、里宝指示牌，或粘贴 MPSZ 牌串。</p>
+  <h3>MPSZ 牌串</h3><p><code>m</code> 万、<code>p</code> 筒、<code>s</code> 索、<code>z</code> 字。<code>1234567z</code> 依次为东南西北白发中。<code>0m / 0p / 0s</code> 表示赤五。</p>
+  <p>示例 <code>123m22406p23478s +9s</code>，加号后是和牌张。也可单独填写和牌张。已宣告面子写成 <code>(123m)</code>、<code>(555z)</code>、<code>(1111s)</code> 或暗杠 <code>[9999p]</code>。</p>
+  <h3>结算口径</h3><p>计算单家和牌。牌值为零本场基本支付，本场和桌上供托另列，供托数包含和家已交的立直棒。包牌请按牌谱选择责任家。指示牌留空表示仅按已知信息计算。振听、一发等依赖牌河的条件由录入者确认。</p></dialog>
+<script type="module" src="./app.js"></script>
+</body></html>
