@@ -1,5 +1,7 @@
 /.build/
 /dist/
+/.wrangler/
+/node_modules/
 /engine/target/
 *.wasm
 *.woff2

@@ -1,0 +1,8 @@
+name = "riichi"
+compatibility_date = "2026-12-02"
+
+[assets]
+directory = "./dist"
+# Serve /index.html directly for the offline cache and at / for navigation.
+html_handling = "none"
+not_found_handling = "single-page-application"

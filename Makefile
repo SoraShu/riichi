@@ -1,6 +1,7 @@
-.PHONY: build test serve
+.PHONY: build test serve deploy
 
 PORT ?= 8000
+WRANGLER := npx --yes wrangler@4.170.0
 
 build: .build/font-tools.ready
 	sh scripts/build-wasm.sh
@@ -17,3 +18,6 @@ test: build
 
 serve: build
 	python3 -m http.server $(PORT) --bind 127.0.0.1 --directory dist
+
+deploy: build
+	$(WRANGLER) deploy $(DEPLOY_FLAGS)

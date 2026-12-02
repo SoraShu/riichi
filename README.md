@@ -26,6 +26,19 @@ make build
 
 启动服务后打开[本地算点器](http://127.0.0.1:8000/)。等右上角显示“离线就绪”，即可停止服务并用同一浏览器重新打开原地址。四麻和三麻分别保存上次的输入。
 
+## 部署到 Cloudflare Workers
+
+准备一个 Cloudflare 账号，并安装 Node.js 22.12 或更高版本及 npm。首次部署时在项目根目录登录，再运行部署命令。
+
+```sh
+npx --yes wrangler@4.170.0 login
+make deploy
+```
+
+`make deploy` 会先构建最新的 `dist/`，再通过 Workers Static Assets 发布到当前账号下名为 `riichi` 的 Worker。后续更新只需再运行 `make deploy`。如需先在本地检查部署包，可运行 `make deploy DEPLOY_FLAGS=--dry-run`。[项目部署配置](wrangler.toml) · [Wrangler 部署命令](https://developers.cloudflare.com/workers/wrangler/commands/workers/)
+
+打开命令输出的 HTTPS 地址，等页面显示“离线就绪”，再断网并重新打开同一地址，即可验证离线算点。
+
 ## 算一手牌
 
 1. 选择四人或三人麻将。在“中文点牌”中选择录入位置再点牌面，或切到“MPSZ 牌串”粘贴手牌。请指定和牌张，同一手牌可能因听牌形不同而得到不同的番符。天和可直接输入起手 14 张。
