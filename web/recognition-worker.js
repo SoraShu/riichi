@@ -1,0 +1,38 @@
+// Each job owns its worker. Cancelling or replacing an image releases the session.
+import * as ort from './vision/ort.wasm.min.mjs';
+
+self.onmessage = async ({data: {pixels, width, height}}) => {
+  try {
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.proxy = false;
+    ort.env.wasm.wasmPaths = new URL('./vision/', import.meta.url).href;
+    const [session, labels, module] = await Promise.all([
+      ort.InferenceSession.create(new URL('./vision/hand.onnx', import.meta.url).href, {
+        executionProviders: ['wasm'],
+      }),
+      fetch('./vision/labels.json').then(r => r.json()),
+      fetch('./pkg/riichi_settlement.wasm').then(r => r.arrayBuffer()).then(bytes => WebAssembly.instantiate(bytes)),
+    ]);
+    self.postMessage({status: '正在识别牌面…'});
+    const wasm = module.instance.exports;
+    const rgba = wasm.vision_pixels(width, height);
+    if (!rgba || pixels.byteLength !== width * height * 4) throw new Error('图片尺寸无效');
+    new Uint8Array(wasm.memory.buffer, rgba, pixels.byteLength).set(new Uint8Array(pixels));
+    const ptr = wasm.vision_input();
+    const input = new ort.Tensor('float32', new Float32Array(wasm.memory.buffer, ptr, 3*640*640), [1,3,640,640]);
+    const result = (await session.run({[session.inputNames[0]]: input}))[session.outputNames[0]];
+    if (result.dims.join(',') !== '1,42,8400' || labels.length !== 38) throw new Error('模型输出格式不符');
+    const prediction = wasm.vision_predictions();
+    new Float32Array(wasm.memory.buffer, prediction, result.data.length).set(result.data);
+    const count = wasm.vision_decode();
+    const boxes = new Float32Array(wasm.memory.buffer, wasm.vision_boxes(), count*6);
+    const hits = Array.from({length:count}, (_, i) => {
+      const [x,y,w,h,category,score] = boxes.subarray(i*6, i*6+6);
+      return {box:{x,y,w,h}, tile:labels[category]==='UNKNOWN' ? null : labels[category], score};
+    });
+    self.postMessage({hits});
+  } catch (error) {
+    console.error('Hand recognition failed', error);
+    self.postMessage({error:'识别失败。请确认离线资源已就绪，或重新联网后再试。'});
+  }
+};

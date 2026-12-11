@@ -125,6 +125,7 @@ def build_tiles(output):
 
 def package(site):
     shutil.copytree(WEB, site)
+    shutil.copytree(BUILD / "vision/package", site / "vision")
     shutil.copytree(BUILD / "pkg", site / "pkg", dirs_exist_ok=True)
     build_fonts(site / "assets")
     build_tiles(site / "assets/tiles.svg")

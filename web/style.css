@@ -67,3 +67,30 @@
 @media(max-width:960px){.condition-grid{gap:10px}.subsection h3{margin-inline:16px}}
 @media(max-width:480px){.counters{grid-template-columns:repeat(2,minmax(0,1fr))}.stepper{max-width:none}.indicator-fields{column-gap:9px}.indicator-input button{padding-inline:8px}#indicator-picker{padding:10px 8px}.dial{padding-inline:4px}.switch-list{column-gap:12px}}
 @media(max-width:350px){.condition-grid,.indicator-fields{grid-template-columns:1fr}}
+
+#photo-editor{padding:0 23px 18px}
+.photo-upload,.photo-tools,.photo-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.photo-upload .input-note{margin:0}
+.photo-file,.photo-tools button{border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:13px;background:#f1f5ed;cursor:pointer}
+.photo-file{position:relative;color:var(--green);font-weight:650}
+.photo-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0}
+.photo-file:focus-within{outline:3px solid #c9933c;outline-offset:2px}
+#photo-frame{position:relative;display:table;margin:12px 0 4px;max-width:100%;line-height:0;background:#ecf0e8}
+#photo-image{display:block;max-width:100%;max-height:420px;width:auto;height:auto}
+#photo-boxes{position:absolute;inset:0}
+.photo-box{position:absolute;padding:0;border:2px solid #416e54;background:#e8f1dc12;color:#fff}
+.photo-box span{position:absolute;top:0;left:0;background:#274b36;padding:1px 3px;font:600 11px/1.1 system-ui}
+.photo-box[aria-pressed=true]{border-color:#e8ab41;background:#f0bc3c3b;z-index:1}
+.photo-box[aria-pressed=true] span{background:#713e10}
+#photo-tiles{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}
+.photo-token{display:grid;justify-items:center;gap:3px}
+.photo-token small{font-size:10px;color:var(--muted)}
+.photo-token.uncertain small{color:#8a4c16}
+.photo-token .tile[aria-pressed=true]{outline:2px solid var(--green);outline-offset:1px;background:#eef5e1}
+.photo-tools button[aria-pressed=true]{background:var(--green);color:white}
+#photo-correction{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:6px}
+#photo-palette-title{display:block;font-size:13px;color:var(--green);margin-bottom:8px}
+#photo-editor .alert{margin:8px 0}
+.photo-footer{justify-content:space-between;border-top:1px solid var(--line);margin-top:12px;padding-top:10px;font-size:13px;color:var(--muted)}
+.photo-footer button{padding:8px 12px}
+@media(max-width:960px){#photo-editor{padding-inline:16px}}

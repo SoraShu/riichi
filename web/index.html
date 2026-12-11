@@ -18,7 +18,7 @@
       </section>
       <section class="card editor">
         <div class="card-head"><h2><i data-icon="grid"></i>手牌编辑</h2><button id="clear" class="plain muted"><i data-icon="trash"></i>清空</button></div>
-        <div class="tabs"><button data-tab="pick" aria-pressed="true"><i data-icon="tiles"></i>中文点牌</button><button data-tab="text" aria-pressed="false"><i data-icon="code"></i>MPSZ 牌串</button></div>
+        <div class="tabs"><button data-tab="pick" aria-pressed="true"><i data-icon="tiles"></i>中文点牌</button><button data-tab="text" aria-pressed="false"><i data-icon="code"></i>MPSZ 牌串</button><button data-tab="photo" aria-pressed="false">图片识别</button></div>
         <div id="picker">
           <div class="target-line"><label for="target">录入位置</label><select id="target"><option value="hand">手牌</option><option value="win">和牌张</option><option value="meld">明面子（吃／碰／杠）</option><option value="closedKan">暗杠</option><option value="dora">宝牌指示牌</option><option value="ura">里宝指示牌</option></select><button class="plain muted" id="undo"><i data-icon="undo"></i>撤销</button></div>
           <div id="draft" hidden></div><div id="palette" class="palette" aria-label="中文牌面选择"></div><p class="input-note" id="pick-hint">点牌加入手牌，点预览中的牌可移除。</p>
@@ -27,6 +27,27 @@
           <label for="hand-input">手牌牌串</label><textarea id="hand-input" rows="2" placeholder="如 123m22406p23478s"></textarea>
           <label for="win-input">和牌张</label><input id="win-input" class="short" placeholder="如 9s" maxlength="6">
           <p class="input-note">可填和牌前的散牌或含和牌张的完整手牌。吃碰明杠用 ( )，暗杠用 [ ]。赤五用 0。</p>
+        </div>
+        <div id="photo-editor" hidden>
+          <div class="photo-upload">
+            <label class="photo-file">选择图片<input id="photo-file" type="file" accept="image/*"></label>
+            <span class="input-note">也可粘贴截图。建议截取自己的手牌和副露。</span>
+          </div>
+          <p id="photo-status" role="status" class="input-note"></p>
+          <div id="photo-review" hidden>
+            <div id="photo-frame"><img id="photo-image" alt="待校对的原图"><div id="photo-boxes"></div></div>
+            <p class="input-note">点牌或图中编号选中。单选可改牌、定和牌张，多选可组成面子。</p>
+            <div id="photo-tiles" aria-label="识别草稿"></div>
+            <div class="photo-tools">
+              <button id="photo-add">补牌</button><button id="photo-remove">移除所选</button>
+              <button id="photo-group">吃／碰／明杠</button><button id="photo-kan">暗杠</button>
+              <button id="photo-ron">设为荣和张</button><button id="photo-tsumo">设为自摸张</button>
+              <button id="photo-release">还原为散牌</button><button id="photo-deselect">取消选择</button>
+            </div>
+            <div id="photo-correction" hidden><strong id="photo-palette-title"></strong><div id="photo-palette" class="palette"></div></div>
+            <p id="photo-error" class="alert" role="status"></p>
+            <div class="photo-footer"><span id="photo-count"></span><button id="photo-apply" class="small-action">用草稿替换手牌</button></div>
+          </div>
         </div>
         <p id="edit-error" class="alert" role="status" hidden></p>
       </section>

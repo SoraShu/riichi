@@ -1,5 +1,6 @@
 import init, {score_hand} from './pkg/agari_wasm.js';
 import {tiles, parseHand, makeGroup, compact, splitWin, handText, prepare, sample, inventory, tileName, windLabels} from './hand.js';
+import {mountPhotoEditor} from './photo-editor.js';
 import {yakuNames} from './yaku.js';
 import {makeDial, makeStepper} from './controls.js';
 
@@ -99,7 +100,7 @@ function sync() {
   $('from-field').hidden=state.method==='tsumo'; $('nuki-field').hidden=state.mode!==3;
   for(const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',Number(b.dataset.mode)===state.mode);
   for(const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed',b.dataset.tab===tab);
-  $('picker').hidden=tab!=='pick'; $('text-editor').hidden=tab!=='text'; $('undo').disabled=!history.length;
+  $('photo-editor').hidden=tab!=='photo'; $('picker').hidden=tab!=='pick'; $('text-editor').hidden=tab!=='text'; $('undo').disabled=!history.length;
 }
 function getParts() {
   const parsed=parseHand(state.hand);
@@ -359,14 +360,23 @@ $('hand-input').oninput=()=>{
 };
 $('win-input').oninput=()=>{remember();onChange('win',$('win-input').value);};
 $('target').onchange=()=>{target=$('target').value;draft=[];editError();render();};
+const photoEditor=mountPhotoEditor({
+  tileButton, buildPalette, mode:()=>state.mode,
+  apply:({hand,win,method,open})=>runEdit(()=>{
+    state.hand=hand; state.win=win; state.pao=-1;
+    if(method) state.method=method;
+    if(open) { state.riichi='none'; state.ippatsu=false; state.ura=''; }
+    tab='pick'; target='hand'; draft=[];
+  }),
+});
 for(const b of document.querySelectorAll('[data-tab]')) b.onclick=()=>{tab=b.dataset.tab;editError();render();};
 for(const b of document.querySelectorAll('[data-mode]')) b.onclick=()=>{
   const mode=Number(b.dataset.mode);if(mode===state.mode)return;
-  persist();indicatorTarget=null;state=loadMode(mode);history=[];draft=[];target='hand';editError();buildPalettes();render();
+  photoEditor.reset();persist();indicatorTarget=null;state=loadMode(mode);history=[];draft=[];target='hand';editError();buildPalettes();render();
 };
-$('load-example').onclick=()=>{remember();state=sample(state.mode);target='hand';draft=[];editError();render();};
+$('load-example').onclick=()=>{photoEditor.reset();remember();state=sample(state.mode);target='hand';draft=[];editError();render();};
 $('clear').onclick=()=>{
-  remember();state={...sample(state.mode),hand:'',win:'',nuki:0,sticks:0,dora:'',ura:'',special:'none',riichi:'none',ippatsu:false};
+  photoEditor.reset();remember();state={...sample(state.mode),hand:'',win:'',nuki:0,sticks:0,dora:'',ura:'',special:'none',riichi:'none',ippatsu:false};
   draft=[];target='hand';editError();render();
 };
 $('undo').onclick=()=>{if(history.length){state=history.pop();draft=[];editError();render();}};
