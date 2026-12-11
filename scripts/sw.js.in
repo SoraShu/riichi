@@ -23,9 +23,11 @@ self.addEventListener('fetch', event => {
   const {request} = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  // SVG <use> requests may include the symbol fragment when the browser is offline.
+  url.hash = '';
   const page = request.mode === 'navigate' && [entry,scope].includes(url.origin + url.pathname);
   if (!page && !assets.includes(url.href)) return;
   event.respondWith(caches.open(cacheName).then(async cache =>
-    (await cache.match(page ? entry : request)) || fetch(request)
+    (await cache.match(page ? entry : url.href)) || fetch(request)
   ));
 });

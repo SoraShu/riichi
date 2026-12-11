@@ -1,5 +1,7 @@
 //! Single-winner Mahjong Soul settlement after agari computes ordinary payments.
 //! Seats are East = 0 through North = 3. Seat 4 means no discarder/liable player.
+mod vision;
+
 const NONE: u32 = 4;
 
 #[unsafe(no_mangle)]

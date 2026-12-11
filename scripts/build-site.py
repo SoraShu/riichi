@@ -1,4 +1,5 @@
 """Assemble the deployable directory, including offline artwork and cache manifest."""
+import gzip
 import hashlib
 import json
 import re
@@ -125,6 +126,16 @@ def build_tiles(output):
 
 def package(site):
     shutil.copytree(WEB, site)
+    vision = site / "vision"
+    vision.mkdir()
+    # The build cache may also contain binaries from older runtime versions.
+    for name in ("hand.onnx", "labels.json", "ort.wasm.min.js", "ort-wasm-simd.wasm",
+                 "model-license.txt", "ort-license.txt", "ort-notices.txt", "ultralytics-license.txt"):
+        src = BUILD / "vision/package" / name
+        if src.suffix in {".onnx", ".wasm"}:
+            (vision / (src.name + ".gz")).write_bytes(gzip.compress(src.read_bytes(), compresslevel=9, mtime=0))
+        else:
+            shutil.copy2(src, vision / src.name)
     shutil.copytree(BUILD / "pkg", site / "pkg", dirs_exist_ok=True)
     build_fonts(site / "assets")
     build_tiles(site / "assets/tiles.svg")

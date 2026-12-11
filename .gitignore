@@ -4,5 +4,7 @@
 /node_modules/
 /engine/target/
 *.wasm
+*.pt
+*.onnx
 *.woff2
 __pycache__/
