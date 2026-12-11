@@ -157,19 +157,12 @@ fn decode(output: &[f32], pad: Letterbox) -> Vec<Hit> {
             }
         }
     }
-    // Row by row, using the topmost tile's center to distinguish staggered rows.
-    kept.sort_by(|a, b| (a.y + a.h / 2.0).total_cmp(&(b.y + b.h / 2.0)));
-    let mut rows = Vec::with_capacity(kept.len());
-    while let Some(first) = kept.first() {
-        let cutoff = first.y + first.h;
-        let end = kept
-            .partition_point(|hit| hit.y + hit.h / 2.0 <= cutoff)
-            .max(1);
-        let mut row: Vec<_> = kept.drain(..end).collect();
-        row.sort_by(|a, b| a.x.total_cmp(&b.x));
-        rows.extend(row);
-    }
-    rows
+    kept.sort_by(|a, b| {
+        (a.x + a.w / 2.0)
+            .total_cmp(&(b.x + b.w / 2.0))
+            .then_with(|| (a.y + a.h / 2.0).total_cmp(&(b.y + b.h / 2.0)))
+    });
+    kept
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn vision_decode() -> usize {
@@ -194,18 +187,26 @@ mod tests {
     #[test]
     fn letterbox_nms_and_reading_order() {
         let mut tensor = vec![0.0; (4 + CLASSES) * ANCHORS];
-        for (i, x, c, p) in [
-            (0, 400.0, 1, 0.95),
-            (1, 401.0, 3, 0.8),
-            (2, 100.0, 35, 0.6),
-            (3, 200.0, 2, 0.1),
-        ] {
-            for (k, v) in [(0, x), (1, 320.0), (2, 40.0), (3, 120.0), (4 + c, p)] {
+        for (i, (x, y, h, c, p)) in [
+            (400.0, 320.0, 120.0, 1, 0.95),
+            (401.0, 320.0, 120.0, 3, 0.8),
+            (100.0, 320.0, 120.0, 35, 0.6),
+            (200.0, 320.0, 120.0, 2, 0.1),
+            (300.0, 380.0, 20.0, 9, 0.85),
+            (300.0, 260.0, 20.0, 8, 0.7),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (k, v) in [(0, x), (1, y), (2, 40.0), (3, h), (4 + c, p)] {
                 tensor[k * ANCHORS + i] = v;
             }
         }
         let hits = decode(&tensor, Letterbox::new(1280, 320));
-        assert_eq!(hits.iter().map(|h| h.class).collect::<Vec<_>>(), [35, 1]);
+        assert_eq!(
+            hits.iter().map(|h| h.class).collect::<Vec<_>>(),
+            [35, 8, 9, 1]
+        );
         assert!((hits[0].y - 0.125).abs() < 0.0001);
     }
 }

@@ -1,15 +1,29 @@
 // Each job owns its worker. Cancelling or replacing an image releases the session.
 import * as ort from './vision/ort.wasm.min.mjs';
 
+async function unpack(name) {
+  const response = await fetch(new URL('./vision/' + name, import.meta.url));
+  if (!response.ok) throw new Error(`无法读取 ${name}（HTTP ${response.status}）`);
+  const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function createSession() {
+  const [model, runtime] = await Promise.all([
+    unpack('hand.onnx.gz'),
+    unpack('ort-wasm-simd-threaded.wasm.gz'),
+  ]);
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = false;
+  ort.env.wasm.wasmPaths = new URL('./vision/', import.meta.url).href;
+  ort.env.wasm.wasmBinary = runtime;
+  return ort.InferenceSession.create(model, {executionProviders: ['wasm']});
+}
+
 self.onmessage = async ({data: {pixels, width, height}}) => {
   try {
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.proxy = false;
-    ort.env.wasm.wasmPaths = new URL('./vision/', import.meta.url).href;
     const [session, labels, module] = await Promise.all([
-      ort.InferenceSession.create(new URL('./vision/hand.onnx', import.meta.url).href, {
-        executionProviders: ['wasm'],
-      }),
+      createSession(),
       fetch('./vision/labels.json').then(r => r.json()),
       fetch('./pkg/riichi_settlement.wasm').then(r => r.arrayBuffer()).then(bytes => WebAssembly.instantiate(bytes)),
     ]);

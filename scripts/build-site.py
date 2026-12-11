@@ -1,4 +1,5 @@
 """Assemble the deployable directory, including offline artwork and cache manifest."""
+import gzip
 import hashlib
 import json
 import re
@@ -125,7 +126,13 @@ def build_tiles(output):
 
 def package(site):
     shutil.copytree(WEB, site)
-    shutil.copytree(BUILD / "vision/package", site / "vision")
+    vision = site / "vision"
+    vision.mkdir()
+    for src in (BUILD / "vision/package").iterdir():
+        if src.suffix in {".onnx", ".wasm"}:
+            (vision / (src.name + ".gz")).write_bytes(gzip.compress(src.read_bytes(), compresslevel=9, mtime=0))
+        else:
+            shutil.copy2(src, vision / src.name)
     shutil.copytree(BUILD / "pkg", site / "pkg", dirs_exist_ok=True)
     build_fonts(site / "assets")
     build_tiles(site / "assets/tiles.svg")
