@@ -1,12 +1,13 @@
 import {PhotoDraft} from './photo-draft.js';
-import {mountPhotoCrop, sourcePixels} from './photo-crop.js';
+import {mountPhotoCrop, drawPhoto} from './photo-crop.js';
 import {tileName} from './hand.js';
 
 const $ = id => document.getElementById('photo-'+id);
 
 export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
   let draft = new PhotoDraft(), selected = new Set(), adding = false;
-  let sourceFile, sourceRect, worker, generation = 0, busy = false;
+  let sourceFile, sourceView, worker, generation = 0, busy = false;
+  let insertSide = 'after', suggestions = [], pendingBox = null;
   const crop = mountPhotoCrop(recognize);
   const status = text => { $('status').textContent = text; };
   const error = text => { $('error').textContent = text; };
@@ -16,28 +17,47 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
   }
   function reset() {
     stopWorker(); crop.close();
-    sourceFile = null; sourceRect = null;
+    sourceFile = null; sourceView = null; pendingBox = null; suggestions = [];
     $('image').width = $('image').height = 1;
     draft = new PhotoDraft(); selected.clear(); adding = false;
     $('review').hidden = true;
     $('tiles').replaceChildren(); $('boxes').replaceChildren(); error('');
     status('图片在本机识别。“离线就绪”后可断网使用。');
   }
-  function toggle(id) {
-    adding = false;
-    if (selected.has(id)) selected.delete(id); else selected.add(id);
+  function toggle(hit) {
+    adding = false; pendingBox = null;
+    if (selected.has(hit.id)) selected.delete(hit.id);
+    else {
+      if (!hit.tile) selected.clear();
+      selected.add(hit.id);
+    }
     error(''); render();
+    if (!hit.tile && selected.has(hit.id)) $('palette-title').scrollIntoView({block:'nearest'});
   }
   function correct(tile) {
-    if (adding) {
-      const id = draft.add(tile, [...selected][0]);
+    if (pendingBox) {
+      draft.acceptBox(tile, pendingBox);
+      suggestions = suggestions.filter(box => box !== pendingBox);
+      pendingBox = null;
+    } else if (adding) {
+      const id = draft.add(tile, [...selected][0], insertSide);
       selected = new Set([id]);
+      insertSide = 'after';
     } else if (selected.size === 1) {
       const hit = draft.tiles.find(t => selected.has(t.id));
       hit.tile = tile; hit.score = null;
       selected.clear();
     }
     error(''); render();
+  }
+  function drawBox(box, text, label, kind, active, focusKey, click) {
+    const button = document.createElement('button');
+    button.className = 'photo-box '+kind;
+    button.setAttribute('aria-label',label); button.setAttribute('aria-pressed',active);
+    button.title = label; button.dataset.focusKey = focusKey; button.onclick = click;
+    Object.assign(button.style, {left:box.x*100+'%',top:box.y*100+'%',width:box.w*100+'%',height:box.h*100+'%'});
+    const badge = document.createElement('span');
+    badge.textContent = text; button.append(badge); $('boxes').append(button);
   }
   function render() {
     const focus = document.activeElement?.dataset.focusKey;
@@ -53,58 +73,62 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
         score===null?'':`置信度 ${Math.round(score*100)}%`].filter(Boolean).join('，');
       const wrap=document.createElement('div');
       wrap.className='photo-token';
-      const button = tile ? tileButton(tile,label,()=>toggle(id)) : document.createElement('button');
-      if (!tile) { button.className='tile'; button.textContent='？'; button.onclick=()=>toggle(id); }
+      const button = tile ? tileButton(tile,label,()=>toggle(hit)) : document.createElement('button');
+      if (!tile) { button.className='tile'; button.textContent='？'; button.onclick=()=>toggle(hit); }
       button.setAttribute('aria-label',label);
       button.setAttribute('aria-pressed',active); button.title=label; button.dataset.focusKey='tile'+id;
       const caption=document.createElement('small');
-      caption.textContent=[index+1,role || (uncertain?'待核':'')].filter(Boolean).join('·');
+      caption.textContent=[index+1,role || (!tile?'未知':uncertain?'待核':'')].filter(Boolean).join('·');
       if (uncertain) wrap.classList.add('uncertain');
       wrap.append(button,caption); $('tiles').append(wrap);
       if (box) {
-        const b=document.createElement('button');
-        b.className='photo-box'; b.setAttribute('aria-label',label); b.setAttribute('aria-pressed',active);
-        b.style.left=box.x*100+'%'; b.style.top=box.y*100+'%';
-        b.style.width=box.w*100+'%'; b.style.height=box.h*100+'%';
-        const num=document.createElement('span'); num.textContent=index+1; b.append(num);
-        b.onclick=()=>toggle(id); b.dataset.focusKey='box'+id; $('boxes').append(b);
+        drawBox(box, tile ? index+1 : (index+1)+'？', label, tile?'':'unknown', active, 'box'+id, ()=>toggle(hit));
       }
     }
+    suggestions.forEach((box,i) => drawBox(box, '＋', '疑似漏牌，点此补入', 'proposal', pendingBox===box, 'gap'+i, ()=>{
+      pendingBox = pendingBox === box ? null : box;
+      selected.clear(); adding=false; error(''); render();
+      if (pendingBox) $('palette-title').scrollIntoView({block:'nearest'});
+    }));
+    const hints = [];
+    const unknown = draft.tiles.filter(t=>!t.tile).length;
+    if (unknown) hints.push(unknown+' 张未知牌，点带问号的编号框改牌。');
+    if (suggestions.length) hints.push('虚线加号框是疑似漏牌，选框后点牌才会补入。');
+    $('hints').hidden = !hints.length; $('hints').textContent = hints.join('');
     const n=selected.size;
     $('group').disabled=!(n===3 || n===4); $('kan').disabled=n!==4;
     $('remove').disabled=!n; $('ron').disabled=$('tsumo').disabled=n!==1;
     $('release').disabled=![...selected].some(id=>members.has(id) || id===draft.winner);
-    $('deselect').disabled=!n && !adding;
+    $('deselect').disabled=!n && !adding && !pendingBox;
     $('add').disabled=busy;
     $('add').setAttribute('aria-pressed',adding);
-    $('correction').hidden=!adding && n!==1;
+    $('correction').hidden=!adding && !pendingBox && n!==1;
+    $('insert').hidden=!adding;
+    $('before').textContent=n?'在此牌前':'在开头';
+    $('after').textContent=n?'在此牌后':'在末尾';
+    for (const side of ['before','after']) $(side).setAttribute('aria-pressed',insertSide===side);
     const position=draft.tiles.findIndex(t=>selected.has(t.id))+1;
-    $('palette-title').textContent=adding
-      ? (position?'在第 '+position+' 张之后补牌':'在末尾补牌')
-      : ('替换第 '+position+' 张');
+    let title = '替换第 '+position+' 张';
+    if (pendingBox) title = '选择疑似漏牌的牌面';
+    if (adding) title = position ? '在第 '+position+' 张'+(insertSide==='before'?'前':'后')+'补牌'
+                                : (insertSide==='before'?'在开头补牌':'在末尾补牌');
+    $('palette-title').textContent=title;
     $('apply').disabled=busy || !draft.tiles.length;
     $('count').textContent=`${draft.tiles.length} 张 · 已选 ${n} 张`;
     if (focus) $('editor').querySelector('[data-focus-key="'+focus+'"]')?.focus({preventScroll:true});
   }
   function action(fn) {
-    try { fn(); selected.clear(); adding=false; error(''); render(); }
+    try { fn(); selected.clear(); adding=false; pendingBox=null; error(''); render(); }
     catch(e) { error(e.message); }
   }
-  function recognize(img, file, rect) {
-    // Crop in original pixels before applying the worker's 2048px input limit.
-    const {x,y,width,height} = sourcePixels(rect, img.naturalWidth, img.naturalHeight);
-    const ratio = Math.min(1, 2048/Math.max(width,height));
+  function recognize(img, file, view) {
     const canvas = $('image').cloneNode(false);
-    canvas.width = Math.max(1, Math.round(width*ratio));
-    canvas.height = Math.max(1, Math.round(height*ratio));
-    const ctx = canvas.getContext('2d', {willReadFrequently:true});
-    ctx.fillStyle='#727272'; ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(img,x,y,width,height,0,0,canvas.width,canvas.height);
+    const ctx = drawPhoto(canvas, img, view, 2048, true);
     const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data.buffer;
 
     stopWorker();
     const token = generation;
-    sourceFile=file; sourceRect=rect;
+    sourceFile=file; sourceView=view; suggestions=[]; pendingBox=null;
     draft=new PhotoDraft(); selected.clear(); adding=false; error('');
     $('image').replaceWith(canvas); $('review').hidden=false;
     buildPalette($('palette'),correct);
@@ -112,17 +136,17 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
     status('正在加载本地模型…');
     try {
       worker=new Worker(new URL('./recognition-worker.js',import.meta.url),{type:'module'});
-      function finish(hits,message) {
+      function finish(hits,message,gaps=[]) {
         if (generation!==token) return;
         worker.terminate(); worker=null; busy=false;
-        draft=new PhotoDraft(hits); selected.clear(); adding=false;
+        draft=new PhotoDraft(hits); suggestions=gaps; selected.clear(); adding=false;
         status(message); render();
       }
       worker.onmessage=({data})=>{
         if (generation!==token) return;
         if (data.status) status(data.status);
         else if (data.error) finish([],data.error);
-        else finish(data.hits,data.hits.length?`识别到 ${data.hits.length} 张牌，请校对后应用。`:'未检出牌面。可以重新裁剪，或点“补牌”。');
+        else finish(data.hits,data.hits.length?`识别到 ${data.hits.length} 张牌，请校对后应用。`:'未检出牌面。可以重新裁剪，或点“补牌”。',data.suggestions);
       };
       worker.onerror=()=>finish([],'无法启动 WASM 识别。可重新选择图片重试，或点“补牌”。');
       worker.postMessage({pixels,width:canvas.width,height:canvas.height},[pixels]);
@@ -131,16 +155,18 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
     }
   }
   function choose(file) { crop.open(file, null, draft.tiles.length>0); }
-  for (const input of [$('file'),$('camera')]) input.onchange=()=>{
+  const input = $('file');
+  input.onchange=()=>{
     const file=input.files[0]; input.value=''; choose(file);
   };
-  $('recrop').onclick=()=>crop.open(sourceFile, sourceRect, draft.tiles.length>0);
+  $('recrop').onclick=()=>crop.open(sourceFile, sourceView, draft.tiles.length>0);
   document.addEventListener('paste',e=>{
     if ($('editor').hidden || document.querySelector('dialog[open]')) return;
     const file=[...(e.clipboardData?.files || [])].find(f=>f.type.startsWith('image/'));
     if (file) { e.preventDefault(); choose(file); }
   });
-  $('add').onclick=()=>{ if (busy) return; adding=!adding; if(selected.size!==1) selected.clear(); error(''); render(); };
+  $('add').onclick=()=>{ if (busy) return; adding=!adding; pendingBox=null; insertSide='after'; if(selected.size!==1) selected.clear(); error(''); render(); };
+  for (const side of ['before','after']) $(side).onclick=()=>{ insertSide=side; render(); };
   $('deselect').onclick=()=>action(()=>{});
   $('remove').onclick=()=>action(()=>draft.remove(selected));
   $('release').onclick=()=>action(()=>draft.release(selected));

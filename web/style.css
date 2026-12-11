@@ -95,12 +95,20 @@
 .photo-footer button{padding:8px 12px}
 @media(max-width:960px){#photo-editor{padding-inline:16px}}
 
-.photo-camera{display:none}
 @media(any-pointer:coarse){
-  .photo-camera{display:inline-flex;background:var(--green);color:white}
   .photo-file,#photo-recrop{min-height:44px;align-content:center}
   .photo-file{display:inline-flex;align-items:center;padding-inline:14px}
 }
+.crop-rotation{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
+.crop-rotation input[type=range]{flex:1;min-width:32px;padding:0;accent-color:var(--green);height:36px}
+.crop-degrees{display:flex;align-items:center;gap:2px}
+.crop-degrees input{width:5em;padding:6px;text-align:right;font-variant-numeric:tabular-nums}
+#crop-zero{min-height:40px;color:var(--green)}
+#photo-insert{margin-bottom:8px}
+.photo-box.unknown{border-color:#9a5722;border-style:dashed}
+.photo-box.unknown span,.photo-box.proposal span{background:#6a380bbd}
+.photo-box.proposal{border:2px dotted #f9d182;background:#b273171e}
+.photo-box[aria-pressed=true]{outline:2px solid #e8ab41;outline-offset:-2px}
 #photo-recrop{color:var(--green);font-size:14px;text-decoration:underline;text-underline-offset:3px}
 #crop-dialog{width:min(700px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 16px);padding:18px;overscroll-behavior:contain}
 :root:has(#crop-dialog[open]){overflow:hidden}

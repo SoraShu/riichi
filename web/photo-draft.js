@@ -9,11 +9,16 @@ export class PhotoDraft {
     this.winner = null;
     this.method = null;
   }
-  add(tile, afterId = null) {
+  add(tile, anchorId = null, side = 'after', box = null) {
     const id = this.nextId++;
-    const pos = this.tiles.findIndex(t => t.id === afterId);
-    this.tiles.splice(pos < 0 ? this.tiles.length : pos+1, 0, {id,tile,box:null,score:null});
+    const pos = this.tiles.findIndex(t => t.id === anchorId);
+    const index = side === 'before' ? Math.max(0,pos) : (pos < 0 ? this.tiles.length : pos+1);
+    this.tiles.splice(index, 0, {id,tile,box,score:null});
     return id;
+  }
+  acceptBox(tile, box) {
+    const next = this.tiles.find(t => t.box && t.box.x+t.box.w/2 > box.x+box.w/2);
+    return this.add(tile, next?.id, next ? 'before' : 'after', box);
   }
   release(ids) {
     this.groups = this.groups.filter(group => !group.ids.some(id => ids.has(id)));

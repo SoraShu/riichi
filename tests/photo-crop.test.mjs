@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {adjustCrop, sourcePixels} from '../web/photo-crop.js';
+import {adjustCrop, sourcePixels, rotatedSize} from '../web/photo-crop.js';
 
 const strip = {left:0.125, top:0.5, right:0.875, bottom:0.625};
+
+test('rotation keeps the whole photo for fractional angles and exact quarter turns', () => {
+  assert.deepEqual(rotatedSize(1009,213,90),{width:213,height:1009});
+  assert.deepEqual(rotatedSize(1009,213,-180),{width:1009,height:213});
+  assert.deepEqual(rotatedSize(100,50,22.5),{width:112,height:85});
+  assert.deepEqual(rotatedSize(100,50,-22.5),rotatedSize(100,50,22.5));
+});
 
 test('moving a hand strip to an image boundary preserves its size', () => {
   const moved = adjustCrop(strip, 'move', 0.5, -0.75, 0.01, 0.01);

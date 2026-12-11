@@ -40,11 +40,14 @@ self.onmessage = async ({data: {pixels, width, height}}) => {
     new Float32Array(wasm.memory.buffer, prediction, result.data.length).set(result.data);
     const count = wasm.vision_decode();
     const boxes = new Float32Array(wasm.memory.buffer, wasm.vision_boxes(), count*6);
-    const hits = Array.from({length:count}, (_, i) => {
+    const hits = [], suggestions = [];
+    for (let i = 0; i < count; i++) {
       const [x,y,w,h,category,score] = boxes.subarray(i*6, i*6+6);
-      return {box:{x,y,w,h}, tile:labels[category]==='UNKNOWN' ? null : labels[category], score};
-    });
-    self.postMessage({hits});
+      const box = {x,y,w,h};
+      if (category === labels.length) suggestions.push(box);
+      else hits.push({box, tile:labels[category]==='UNKNOWN' ? null : labels[category], score});
+    }
+    self.postMessage({hits,suggestions});
   } catch (error) {
     console.error('Hand recognition failed', error);
     self.postMessage({error:'识别失败。请确认离线资源已就绪，或重新联网后再试。'});

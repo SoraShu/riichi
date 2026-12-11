@@ -9,6 +9,32 @@ export function sourcePixels(rect, width, height) {
                 height:Math.max(1, Math.round(rect.bottom*height)-y)};
 }
 
+export function rotatedSize(width, height, angle) {
+  const radians = angle*Math.PI/180;
+  const cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians));
+  // Trigonometric rounding at a quarter turn must not add a one-pixel border.
+  return {width:Math.ceil(width*cos + height*sin - 1e-8),
+          height:Math.ceil(width*sin + height*cos - 1e-8)};
+}
+
+// Render straight from the original for both the lightweight preview and the
+// worker input. Crop coordinates refer to the bounding rectangle after rotation.
+export function drawPhoto(canvas, image, {rect, angle}, limit, readPixels = false) {
+  const bounds = rotatedSize(image.naturalWidth, image.naturalHeight, angle);
+  const crop = sourcePixels(rect, bounds.width, bounds.height);
+  const scale = Math.min(1, limit/Math.max(crop.width,crop.height));
+  canvas.width = Math.max(1, Math.round(crop.width*scale));
+  canvas.height = Math.max(1, Math.round(crop.height*scale));
+  const ctx = canvas.getContext('2d', {willReadFrequently:readPixels});
+  ctx.fillStyle = '#727272';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.scale(canvas.width/crop.width, canvas.height/crop.height);
+  ctx.translate(bounds.width/2-crop.x, bounds.height/2-crop.y);
+  ctx.rotate(angle*Math.PI/180);
+  ctx.drawImage(image, -image.naturalWidth/2, -image.naturalHeight/2);
+  return ctx;
+}
+
 // Keep coordinates relative to the oriented image so rotating the phone or
 // resizing the preview never changes which source pixels are selected.
 export function adjustCrop(rect, handle, dx, dy, minWidth, minHeight) {
@@ -29,9 +55,35 @@ export function adjustCrop(rect, handle, dx, dy, minWidth, minHeight) {
 
 export function mountPhotoCrop(onConfirm) {
   const $ = name => document.getElementById('crop-'+name);
-  const dialog = $('dialog'), surface = $('surface'), image = $('image');
+  const dialog = $('dialog'), surface = $('surface'), preview = $('image');
+  const image = new Image();
   const confirm = $('confirm'), reset = $('reset');
-  let url = '', file, rect = whole, gesture;
+  let url = '', file, rect = whole, gesture, angle = 0, pendingFrame;
+
+  function drawPreview() {
+    drawPhoto(preview, image, {angle, rect:whole}, 1024);
+  }
+  function setAngle(value) {
+    angle = value;
+    $('angle').value = angle;
+    $('zero').disabled = angle === 0;
+    gesture = null;
+    cancelAnimationFrame(pendingFrame);
+    pendingFrame = requestAnimationFrame(drawPreview);
+  }
+  $('angle').oninput = e => {
+    setAngle(e.target.valueAsNumber);
+    $('degrees').value = angle;
+  };
+  $('degrees').oninput = e => {
+    if (e.target.validity.valid && Number.isFinite(e.target.valueAsNumber)) setAngle(e.target.valueAsNumber);
+  };
+  $('degrees').onchange = () => {
+    const number = $('degrees').valueAsNumber;
+    setAngle(Number.isFinite(number) ? clamp(number,-180,180) : angle);
+    $('degrees').value = angle;
+  };
+  $('zero').onclick = () => { setAngle(0); $('degrees').value = 0; };
 
   function paint(next) {
     rect = next;
@@ -44,6 +96,7 @@ export function mountPhotoCrop(onConfirm) {
 
   function close() {
     gesture = null;
+    cancelAnimationFrame(pendingFrame);
     if (dialog.open) dialog.close();
     image.removeAttribute('src');
     if (url) URL.revokeObjectURL(url);
@@ -59,12 +112,18 @@ export function mountPhotoCrop(onConfirm) {
     surface.hidden = true; confirm.disabled = true;
     $('status').textContent = '正在读取照片…';
     $('replace').hidden = !replaceDraft;
-    paint(selection || whole);
+    angle = selection?.angle ?? 0;
+    $('angle').value = $('degrees').value = angle;
+    $('angle').disabled = $('degrees').disabled = $('zero').disabled = true;
+    paint(selection?.rect || whole);
     dialog.showModal();
     image.src = current;
     try {
       await image.decode();
       if (url !== current) return;
+      drawPreview();
+      $('angle').disabled = $('degrees').disabled = false;
+      $('zero').disabled = angle === 0;
       surface.hidden = false; confirm.disabled = false;
       $('status').textContent = '';
       paint(rect);
@@ -79,7 +138,7 @@ export function mountPhotoCrop(onConfirm) {
   }
   surface.onpointerdown = e => {
     if (gesture || e.button !== 0) return;
-    const bounds = image.getBoundingClientRect();
+    const bounds = preview.getBoundingClientRect();
     const start = point(e, bounds);
     const inside = start.x >= rect.left && start.x <= rect.right &&
                    start.y >= rect.top && start.y <= rect.bottom;
@@ -124,15 +183,15 @@ export function mountPhotoCrop(onConfirm) {
     e.preventDefault();
     const [x,y] = arrows[e.key];
     const step = e.shiftKey ? 10 : 1;
-    paint(adjustCrop(rect, e.target.dataset.corner || 'move', x*step/image.clientWidth,
-                     y*step/image.clientHeight, 1/image.naturalWidth, 1/image.naturalHeight));
+    paint(adjustCrop(rect, e.target.dataset.corner || 'move', x*step/preview.clientWidth,
+                     y*step/preview.clientHeight, 1/preview.width, 1/preview.height));
   };
   reset.onclick = () => paint(whole);
   $('cancel').onclick = close;
   dialog.oncancel = e => { e.preventDefault(); close(); };
   confirm.onclick = () => {
     try {
-      onConfirm(image, file, {...rect});
+      onConfirm(image, file, {rect:{...rect}, angle});
       close();
     } catch {
       $('status').textContent = '无法处理这张照片，请缩小选区或更换图片。';

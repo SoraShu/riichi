@@ -107,6 +107,40 @@ struct Hit {
     score: f32,
 }
 
+impl Hit {
+    fn cx(self) -> f32 {
+        self.x + self.w / 2.0
+    }
+    fn cy(self) -> f32 {
+        self.y + self.h / 2.0
+    }
+}
+
+// A weak candidate can suggest where to click, but never supplies a tile
+// identity. Require a gap one tile wide between two aligned detections.
+fn gap_candidate(left: Hit, right: Hit, weak: &[Hit]) -> Option<Hit> {
+    let w = (left.w + right.w) / 2.0;
+    let h = (left.h + right.h) / 2.0;
+    if !(1.65..=2.4).contains(&((right.cx() - left.cx()) / w))
+        || (left.cy() - right.cy()).abs() > 0.55 * h
+        || (left.w - right.w).abs() > 0.35 * w
+        || (left.h - right.h).abs() > 0.35 * h
+    {
+        return None;
+    }
+    let x = (left.cx() + right.cx()) / 2.0;
+    let y = (left.cy() + right.cy()) / 2.0;
+    weak.iter()
+        .copied()
+        .filter(|p| {
+            (p.cx() - x).abs() <= 0.25 * w
+                && (p.cy() - y).abs() <= 0.3 * h
+                && (0.65..=1.4).contains(&(p.w / w))
+                && (0.65..=1.4).contains(&(p.h / h))
+        })
+        .max_by(|a, b| a.score.total_cmp(&b.score))
+}
+
 fn iou(a: Hit, b: Hit) -> f32 {
     let w = ((a.x + a.w).min(b.x + b.w) - a.x.max(b.x)).max(0.0);
     let h = ((a.y + a.h).min(b.y + b.h) - a.y.max(b.y)).max(0.0);
@@ -116,6 +150,7 @@ fn iou(a: Hit, b: Hit) -> f32 {
 
 fn decode(output: &[f32], pad: Letterbox) -> Vec<Hit> {
     let mut candidates = Vec::new();
+    let mut weak = Vec::new();
     for i in 0..ANCHORS {
         let at = |channel: usize| output[channel * ANCHORS + i];
         let mut class = 0;
@@ -127,7 +162,7 @@ fn decode(output: &[f32], pad: Letterbox) -> Vec<Hit> {
                 class = c;
             }
         }
-        if score < 0.25 {
+        if score < 0.001 {
             continue;
         }
         let x = |v: f32| ((v - pad.left as f32) / pad.width as f32).clamp(0.0, 1.0);
@@ -137,14 +172,23 @@ fn decode(output: &[f32], pad: Letterbox) -> Vec<Hit> {
         let w = x(at(0) + at(2) / 2.0) - left;
         let h = y(at(1) + at(3) / 2.0) - top;
         if w > 0.0 && h > 0.0 {
-            candidates.push(Hit {
+            let hit = Hit {
                 x: left,
                 y: top,
                 w,
                 h,
                 class,
                 score,
-            });
+            };
+            if score >= 0.25 {
+                candidates.push(hit);
+            } else {
+                // Reserved output class for an optional gap suggestion.
+                weak.push(Hit {
+                    class: CLASSES,
+                    ..hit
+                });
+            }
         }
     }
     candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -158,10 +202,15 @@ fn decode(output: &[f32], pad: Letterbox) -> Vec<Hit> {
         }
     }
     kept.sort_by(|a, b| {
-        (a.x + a.w / 2.0)
-            .total_cmp(&(b.x + b.w / 2.0))
-            .then_with(|| (a.y + a.h / 2.0).total_cmp(&(b.y + b.h / 2.0)))
+        a.cx()
+            .total_cmp(&b.cx())
+            .then_with(|| a.cy().total_cmp(&b.cy()))
     });
+    let gaps: Vec<_> = kept
+        .windows(2)
+        .filter_map(|pair| gap_candidate(pair[0], pair[1], &weak))
+        .collect();
+    kept.extend(gaps);
     kept
 }
 #[unsafe(no_mangle)]
@@ -184,6 +233,36 @@ pub extern "C" fn vision_boxes() -> *const f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unknown_detections_and_weak_gap_suggestions_stay_distinct() {
+        let mut tensor = vec![0.0; (4 + CLASSES) * ANCHORS];
+        // Two neighboring detections, an unknown face, and weak candidates
+        // inside the gap, off the row, and outside the hand.
+        for (i, (x, y, c, score)) in [
+            (100., 200., 0, 0.83),
+            (200., 200., 1, 0.9),
+            (250., 200., 34, 0.76),
+            (150., 200., 24, 0.0018),
+            (150., 300., 2, 0.1),
+            (50., 200., 3, 0.09),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (k, v) in [(0, x), (1, y), (2, 50.), (3, 80.), (4 + c, score)] {
+                tensor[k * ANCHORS + i] = v;
+            }
+        }
+        let hits = decode(&tensor, Letterbox::new(640, 640));
+        assert_eq!(
+            hits.iter().map(|h| h.class).collect::<Vec<_>>(),
+            [0, 1, 34, CLASSES]
+        );
+        assert_eq!(hits[3].cx(), 150. / 640.);
+        tensor[(4 + 24) * ANCHORS + 3] = 0.;
+        assert_eq!(decode(&tensor, Letterbox::new(640, 640)).len(), 3);
+    }
+
     #[test]
     fn letterbox_nms_and_reading_order() {
         let mut tensor = vec![0.0; (4 + CLASSES) * ANCHORS];

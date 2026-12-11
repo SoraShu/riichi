@@ -4,6 +4,25 @@ import {PhotoDraft} from '../dist/photo-draft.js';
 
 const photo = tiles => new PhotoDraft(tiles.map(tile=>({tile,box:null,score:0.8})));
 
+test('prepends and before/after inserts preserve physical tile identities', () => {
+  const draft = photo(['4m','5m']);
+  draft.setWinner(1,'ron');
+  const start = draft.add('1m',null,'before');
+  draft.add('2m',start,'after');
+  draft.add('3m',0,'before');
+  assert.deepEqual(draft.tiles.map(t=>t.tile),['1m','2m','3m','4m','5m']);
+  assert.equal(draft.toHand(4).win,'5m');
+});
+
+test('confirmed gap becomes an editable box between its neighbors', () => {
+  const box = x=>({x,y:0,w:0.1,h:1});
+  const draft = new PhotoDraft([{tile:'2m',box:box(0.1)}, {tile:'8m',box:box(0.3)}]);
+  const gap = box(0.2);
+  draft.acceptBox('7m',gap);
+  assert.deepEqual(draft.tiles.map(t=>t.tile),['2m','7m','8m']);
+  assert.equal(draft.tiles[1].box, gap);
+});
+
 test('red winning tile and a called sequence retain their distinct physical copies', () => {
   const draft=photo(['4p','5p','6p','0p','4s']);
   draft.setGroup(new Set([0,1,2]),false,4);
