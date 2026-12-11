@@ -1,6 +1,9 @@
 # /// script
 # requires-python = ">=3.11,<3.12"
-# dependencies = ["ultralytics==8.3.162", "torch==2.7.1", "torchvision==0.22.1", "onnx==1.17.0", "numpy==1.26.4", "opencv-python==4.11.0.86"]
+# dependencies = ["ultralytics==8.3.162", "torch==2.7.1", "torchvision==0.22.1", "onnx==1.17.0", "numpy==1.26.4", "opencv-python-headless==4.11.0.86"]
+# [tool.uv]
+# # Ultralytics requests the desktop wheel. Both wheels provide the same cv2 module.
+# exclude-dependencies = ["opencv-python"]
 # [[tool.uv.index]]
 # name = "pytorch-cpu"
 # url = "https://download-r2.pytorch.org/whl/cpu"
