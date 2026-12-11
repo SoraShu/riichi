@@ -1,5 +1,7 @@
 name = "riichi"
 compatibility_date = "2026-12-02"
+# Preview builds serve this branch's static assets without additional bindings.
+previews = {}
 
 [assets]
 directory = "./dist"
