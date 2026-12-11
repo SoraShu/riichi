@@ -17,6 +17,7 @@ test: build
 	cargo test --manifest-path engine/Cargo.toml --locked --target-dir .build/target
 	node tests/score.test.mjs
 	node tests/photo-draft.test.mjs
+	node tests/photo-crop.test.mjs
 
 serve: build
 	python3 -m http.server $(PORT) --bind 127.0.0.1 --directory dist

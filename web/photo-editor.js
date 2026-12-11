@@ -1,18 +1,23 @@
 import {PhotoDraft} from './photo-draft.js';
+import {mountPhotoCrop, sourcePixels} from './photo-crop.js';
 import {tileName} from './hand.js';
 
 const $ = id => document.getElementById('photo-'+id);
 
 export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
   let draft = new PhotoDraft(), selected = new Set(), adding = false;
-  let url = '', worker, generation = 0, busy = false;
+  let sourceFile, sourceRect, worker, generation = 0, busy = false;
+  const crop = mountPhotoCrop(recognize);
   const status = text => { $('status').textContent = text; };
   const error = text => { $('error').textContent = text; };
-  function reset() {
+  function stopWorker() {
     generation++;
     worker?.terminate(); worker = null; busy = false;
-    if (url) URL.revokeObjectURL(url);
-    url = ''; $('image').removeAttribute('src'); $('file').value = '';
+  }
+  function reset() {
+    stopWorker(); crop.close();
+    sourceFile = null; sourceRect = null;
+    $('image').width = $('image').height = 1;
     draft = new PhotoDraft(); selected.clear(); adding = false;
     $('review').hidden = true;
     $('tiles').replaceChildren(); $('boxes').replaceChildren(); error('');
@@ -85,28 +90,27 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
     try { fn(); selected.clear(); adding=false; error(''); render(); }
     catch(e) { error(e.message); }
   }
-  async function load(file) {
-    if (!file) return;
-    reset();
-    const token=generation;
-    url=URL.createObjectURL(file);
-    const img=$('image');
-    img.src=url;
-    status('正在读取图片…'); busy=true;
+  function recognize(img, file, rect) {
+    // Crop in original pixels before applying the worker's 2048px input limit.
+    const {x,y,width,height} = sourcePixels(rect, img.naturalWidth, img.naturalHeight);
+    const ratio = Math.min(1, 2048/Math.max(width,height));
+    const canvas = $('image').cloneNode(false);
+    canvas.width = Math.max(1, Math.round(width*ratio));
+    canvas.height = Math.max(1, Math.round(height*ratio));
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    ctx.fillStyle='#727272'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,x,y,width,height,0,0,canvas.width,canvas.height);
+    const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data.buffer;
+
+    stopWorker();
+    const token = generation;
+    sourceFile=file; sourceRect=rect;
+    draft=new PhotoDraft(); selected.clear(); adding=false; error('');
+    $('image').replaceWith(canvas); $('review').hidden=false;
+    buildPalette($('palette'),correct);
+    busy=true; render();
+    status('正在加载本地模型…');
     try {
-      await img.decode();
-      if (generation!==token) return;
-      $('review').hidden=false;
-      buildPalette($('palette'),correct);
-      render(); $('apply').disabled=true;
-      // Bound the decoded image passed to the worker, preserving its aspect ratio.
-      const ratio=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight));
-      const canvas=document.createElement('canvas');
-      canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio)); canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
-      const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      ctx.fillStyle='#727272'; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.drawImage(img,0,0,canvas.width,canvas.height);
-      const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data.buffer;
-      status('正在加载本地模型…');
       worker=new Worker(new URL('./recognition-worker.js',import.meta.url),{type:'module'});
       function finish(hits,message) {
         if (generation!==token) return;
@@ -118,19 +122,23 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
         if (generation!==token) return;
         if (data.status) status(data.status);
         else if (data.error) finish([],data.error);
-        else finish(data.hits,data.hits.length?`识别到 ${data.hits.length} 张牌，请校对后应用。`:'未检出牌面。可换一张更清晰的手牌图，或点“补牌”。');
+        else finish(data.hits,data.hits.length?`识别到 ${data.hits.length} 张牌，请校对后应用。`:'未检出牌面。可以重新裁剪，或点“补牌”。');
       };
       worker.onerror=()=>finish([],'无法启动 WASM 识别。可重新选择图片重试，或点“补牌”。');
       worker.postMessage({pixels,width:canvas.width,height:canvas.height},[pixels]);
     } catch {
-      if (generation===token) { busy=false; status('无法读取图片或启动识别。请尝试 PNG 或 JPEG 图片。'); render(); }
+      stopWorker(); status('无法启动图片识别。可以重新裁剪后再试，或点“补牌”。'); render();
     }
   }
-  $('file').onchange=e=>load(e.target.files[0]);
+  function choose(file) { crop.open(file, null, draft.tiles.length>0); }
+  for (const input of [$('file'),$('camera')]) input.onchange=()=>{
+    const file=input.files[0]; input.value=''; choose(file);
+  };
+  $('recrop').onclick=()=>crop.open(sourceFile, sourceRect, draft.tiles.length>0);
   document.addEventListener('paste',e=>{
-    if ($('editor').hidden) return;
+    if ($('editor').hidden || document.querySelector('dialog[open]')) return;
     const file=[...(e.clipboardData?.files || [])].find(f=>f.type.startsWith('image/'));
-    if (file) { e.preventDefault(); load(file); }
+    if (file) { e.preventDefault(); choose(file); }
   });
   $('add').onclick=()=>{ if (busy) return; adding=!adding; if(selected.size!==1) selected.clear(); error(''); render(); };
   $('deselect').onclick=()=>action(()=>{});
