@@ -16,7 +16,7 @@ make build
 
 图片识别构建时，uv 会准备 Python 3.11 和 CPU 版 PyTorch，将固定版本的 `trained_models_v2/yolo11n_best.pt` 导出为 ONNX，并按权重中的实际类别顺序生成标签表。模型和推理工具缓存在 `.build/vision/` 及 uv 缓存中。模型仓库附有 MIT 许可，权重元数据另标注 Ultralytics AGPL-3.0，相关许可随站点打包。[指定权重](https://github.com/nikmomo/Mahjong-YOLO/blob/28ffceed232ad95fd019c47a6c51ae7c78791a0e/trained_models_v2/yolo11n_best.pt)
 
-首次离线缓存中，ONNX 模型约 8.80 MiB，WASM 推理二进制约 2.73 MiB，合计 **11.53 MiB**。构建时使用 gzip 无损压缩，识别时浏览器在 Web Worker 中用 `DecompressionStream('gzip')` 解压到内存。静态服务器应直接提供 `vision/*.gz` 文件。页面显示“离线就绪”后，断网也可以首次使用图片识别。
+首次离线缓存中，ONNX 模型约 8.80 MiB，WASM 推理二进制约 2.66 MiB，合计 **11.46 MiB**。站点使用 ONNX Runtime Web 1.18.0 的单线程 SIMD 版本，手机浏览器可在独立的 Web Worker 中直接推理，无需共享内存。构建时会用 gzip 无损压缩这两个文件。页面显示“离线就绪”后，断网也可以首次使用图片识别。
 
 **发布目录是 `dist/`**。可以将整个目录放到 HTTPS 静态服务器，确保 `.wasm` 文件以 `application/wasm` 提供。每次构建都会根据实际资源内容生成离线缓存版本。
 

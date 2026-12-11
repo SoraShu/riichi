@@ -18,6 +18,7 @@ test: build
 	node tests/score.test.mjs
 	node tests/photo-draft.test.mjs
 	node tests/photo-crop.test.mjs
+	node tests/recognition-worker.test.mjs
 
 serve: build
 	python3 -m http.server $(PORT) --bind 127.0.0.1 --directory dist

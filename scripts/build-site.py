@@ -128,7 +128,10 @@ def package(site):
     shutil.copytree(WEB, site)
     vision = site / "vision"
     vision.mkdir()
-    for src in (BUILD / "vision/package").iterdir():
+    # The build cache may also contain binaries from older runtime versions.
+    for name in ("hand.onnx", "labels.json", "ort.wasm.min.js", "ort-wasm-simd.wasm",
+                 "model-license.txt", "ort-license.txt", "ort-notices.txt", "ultralytics-license.txt"):
+        src = BUILD / "vision/package" / name
         if src.suffix in {".onnx", ".wasm"}:
             (vision / (src.name + ".gz")).write_bytes(gzip.compress(src.read_bytes(), compresslevel=9, mtime=0))
         else:

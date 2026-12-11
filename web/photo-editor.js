@@ -135,7 +135,7 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
     busy=true; render();
     status('正在加载本地模型…');
     try {
-      worker=new Worker(new URL('./recognition-worker.js',import.meta.url),{type:'module'});
+      worker=new Worker(new URL('./recognition-worker.js',import.meta.url));
       function finish(hits,message,gaps=[]) {
         if (generation!==token) return;
         worker.terminate(); worker=null; busy=false;
@@ -148,10 +148,10 @@ export function mountPhotoEditor({tileButton,buildPalette,mode,apply}) {
         else if (data.error) finish([],data.error);
         else finish(data.hits,data.hits.length?`识别到 ${data.hits.length} 张牌，请校对后应用。`:'未检出牌面。可以重新裁剪，或点“补牌”。',data.suggestions);
       };
-      worker.onerror=()=>finish([],'无法启动 WASM 识别。可重新选择图片重试，或点“补牌”。');
+      worker.onerror=e=>finish([],'识别线程中断。'+(e.message || '可以重新裁剪后再试，或点“补牌”。'));
       worker.postMessage({pixels,width:canvas.width,height:canvas.height},[pixels]);
-    } catch {
-      stopWorker(); status('无法启动图片识别。可以重新裁剪后再试，或点“补牌”。'); render();
+    } catch (e) {
+      stopWorker(); status('无法启动图片识别。'+e.message); render();
     }
   }
   function choose(file) { crop.open(file, null, draft.tiles.length>0); }
